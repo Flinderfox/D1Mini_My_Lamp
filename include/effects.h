@@ -1,4 +1,3 @@
-// effects.h
 #pragma once
 #include <FastLED.h>
 #include <Arduino.h>
@@ -13,11 +12,32 @@ extern CRGB leds[NUM_LEDS];
 
 enum EffectMode {
     EFFECT_RAINBOW = 0,
+    EFFECT_FIRE,
+    EFFECT_PULSE,
+    EFFECT_LARSON,
+    EFFECT_SNOW,
+    EFFECT_RAIN,
+    EFFECT_FIREFLIES,
+    EFFECT_RAINBOW_DIAGONAL,
     EFFECT_OFF,
     EFFECTS_COUNT
 };
 
 extern EffectMode currentEffect;
+extern bool autoMode;
+extern unsigned long lastAutoChange;
 
 void effectsInit();
 void runCurrentEffect();
+void runAutoMode();
+
+// окремі ефекти
+void effectRainbow();
+void effectFire();
+void effectPulse();
+void effectLarson();
+void effectSnow();
+void effectRain();
+void effectFireflies();
+void effectRainbowDiagonal();
+void effectOff();

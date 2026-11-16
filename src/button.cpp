@@ -5,19 +5,17 @@
 #define BUTTON_PIN D0
 
 static unsigned long lastDebounce = 0;
-static bool lastStable = false;       // стабільний стан "натиснута"
+static bool lastStable = false;
 static bool lastRaw = false;
 static unsigned long buttonDownTime = 0;
 const unsigned long DEBOUNCE_MS = 50;
 const unsigned long LONG_PRESS_MS = 1000;
 
 void buttonInit() {
-    // TTP223 має push-pull вихід — pull-up не потрібен
     pinMode(BUTTON_PIN, INPUT);
 }
 
 void handleButton() {
-    // TTP223: HIGH = дотик (для більшості модулів)
     bool raw = (digitalRead(BUTTON_PIN) == HIGH);
 
     if (raw != lastRaw) {
@@ -32,9 +30,14 @@ void handleButton() {
             buttonDownTime = millis();
         } else {
             unsigned long pressLen = millis() - buttonDownTime;
+
             if (pressLen >= LONG_PRESS_MS) {
-                Serial.println("Button: LONG");
+                // довге — toggle авторежим
+                autoMode = !autoMode;
+                Serial.printf("Button: autoMode = %d\n", autoMode);
             } else {
+                // коротке — наступний ефект, виходимо з авто
+                autoMode = false;
                 int next = ((int)currentEffect + 1) % EFFECTS_COUNT;
                 currentEffect = (EffectMode)next;
                 Serial.printf("Button: effect -> %d\n", next);

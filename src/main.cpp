@@ -101,9 +101,10 @@ void getLocalTime(int &h, int &m) {
 // ============================================================
 void handleRoot() {
     String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Lamp</title></head><body>";
-    html += "<h1>Лампа: етап 3</h1>";
+    html += "<h1>Лампа: етап 4</h1>";
     html += "<p>IP: " + WiFi.localIP().toString() + "</p>";
     html += "<p>Ефект: " + String((int)currentEffect) + "</p>";
+    html += "<p>Auto: " + String(autoMode ? "ON" : "OFF") + "</p>";
     html += "</body></html>";
     server.send(200, "text/html; charset=utf-8", html);
 }
@@ -175,6 +176,8 @@ void setup() {
 void loop() {
     server.handleClient();
     handleButton();
+
+    if (autoMode) runAutoMode();
     runCurrentEffect();
 
     static unsigned long lastNtp = 0;

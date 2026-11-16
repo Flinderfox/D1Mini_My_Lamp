@@ -1,8 +1,10 @@
-// effects.cpp
 #include "effects.h"
 
 CRGB leds[NUM_LEDS];
 EffectMode currentEffect = EFFECT_RAINBOW;
+bool autoMode = true;
+unsigned long lastAutoChange = 0;
+const unsigned long AUTO_INTERVAL = 20000;   // 20 с
 
 int XY(int x, int y) {
     return y * WIDTH + x;
@@ -17,7 +19,8 @@ void effectsInit() {
     FastLED.show();
 }
 
-static void effectRainbow() {
+// ------------------ 1. Райдуга ------------------
+void effectRainbow() {
     static uint8_t hue = 0;
     for (int y = 0; y < HEIGHT; y++) {
         for (int x = 0; x < WIDTH; x++) {
@@ -28,11 +31,171 @@ static void effectRainbow() {
     FastLED.show();
 }
 
-static void effectOff() {
+// ------------------ 2. Вогонь ------------------
+static uint8_t heat[NUM_LEDS];
+
+void effectFire() {
+    for (int i = 0; i < NUM_LEDS; ++i) {
+        heat[i] = qsub8(heat[i], random8(0, ((55 * 10) / NUM_LEDS) + 2));
+    }
+    for (int k = NUM_LEDS - 1; k >= 2; --k) {
+        heat[k] = (heat[k - 1] + heat[k - 2] + heat[k - 2]) / 3;
+    }
+    if (random8() < 100) {
+        int y = random8(2);
+        heat[y] = qadd8(heat[y], random8(100, 180));
+    }
+    for (int j = 0; j < NUM_LEDS; ++j) leds[j] = HeatColor(heat[j]);
+    FastLED.show();
+}
+
+// ------------------ 3. Пульсація ------------------
+void effectPulse() {
+    static uint8_t brightness = 0;
+    static int8_t delta = 5;
+    static uint8_t hue = random8();
+    brightness += delta;
+    if (brightness == 0) {
+        do { hue = random8(); } while (hue < 10 || hue > 245);
+        delta = 5;
+    }
+    if (brightness == 255) delta = -delta;
+    fill_solid(leds, NUM_LEDS, CHSV(hue, 255, brightness));
+    FastLED.show();
+}
+
+// ------------------ 4. Larson ------------------
+void effectLarson() {
+    static int pos = 0;
+    static int dir = 1;
+    static CRGB color = CHSV(random8(), 255, 255);
+    const int fadeAmount = 50;
+
+    fadeToBlackBy(leds, NUM_LEDS, fadeAmount);
+    leds[pos] = color;
+    FastLED.show();
+
+    pos += dir;
+    if (pos == NUM_LEDS - 1 || pos == 0) {
+        dir = -dir;
+        color = CHSV(random8(), 255, 255);
+    }
+}
+
+// ------------------ 5. Сніг ------------------
+struct Snowflake {
+    int x, y, speed, counter;
+    CRGB color;
+};
+#define MAX_SNOWFLAKES 5
+static Snowflake flakes[MAX_SNOWFLAKES];
+static CRGB snowBottom[WIDTH];
+
+static void initSnow() {
+    for (int i = 0; i < MAX_SNOWFLAKES; i++) {
+        flakes[i].x = random(WIDTH);
+        flakes[i].y = random(HEIGHT);
+        flakes[i].speed = random(2, 8);
+        flakes[i].counter = 0;
+        flakes[i].color = CHSV(160, random8(30, 80), 255);
+    }
+    fill_solid(snowBottom, WIDTH, CRGB::Black);
+}
+
+void effectSnow() {
+    static bool inited = false;
+    if (!inited) { initSnow(); inited = true; }
+
+    static uint32_t lastUpdate = 0;
+    const uint16_t interval = 80;
+    if (millis() - lastUpdate < interval) return;
+    lastUpdate = millis();
+
+    fill_solid(leds, NUM_LEDS, CRGB::Black);
+    for (int x = 0; x < WIDTH; x++) leds[XY(x, 0)] = snowBottom[x];
+
+    for (int i = 0; i < MAX_SNOWFLAKES; i++) {
+        flakes[i].counter++;
+        if (flakes[i].counter >= flakes[i].speed) {
+            flakes[i].counter = 0;
+            flakes[i].y--;
+            if (flakes[i].y < 0) {
+                snowBottom[flakes[i].x] = flakes[i].color;
+                flakes[i].x = random(WIDTH);
+                flakes[i].y = HEIGHT - 1;
+                flakes[i].speed = random(2, 8);
+                flakes[i].color = CHSV(160, random8(30, 80), 255);
+            }
+        }
+        if (random8() < 10) flakes[i].color.fadeToBlackBy(100);
+        if (flakes[i].y >= 0) leds[XY(flakes[i].x, flakes[i].y)] = flakes[i].color;
+    }
+
+    for (int x = 0; x < WIDTH; x++) snowBottom[x].fadeToBlackBy(20);
+    FastLED.show();
+}
+
+// ------------------ 6. Дощ ------------------
+void effectRain() {
+    fadeToBlackBy(leds, NUM_LEDS, 40);
+    if (random8() < 60) {
+        int dropX = random(WIDTH);
+        leds[XY(dropX, HEIGHT - 1)] = CHSV(160, 255, 255);
+    }
+    for (int y = 0; y < HEIGHT - 1; y++) {
+        for (int x = 0; x < WIDTH; x++) {
+            leds[XY(x, y)] = leds[XY(x, y + 1)];
+        }
+    }
+    FastLED.show();
+}
+
+// ------------------ 7. Світлячки ------------------
+void effectFireflies() {
+    fadeToBlackBy(leds, NUM_LEDS, 20);
+    static int active = 0;
+    if (active < 5 && random8() < 30) {
+        int x = random(WIDTH);
+        int y = random(HEIGHT);
+        leds[XY(x, y)] = CHSV(random8(), 200, random8(100, 255));
+        active++;
+    }
+    active = 0;
+    for (int i = 0; i < NUM_LEDS; i++) if (leds[i]) active++;
+    FastLED.show();
+}
+
+// ------------------ 8. Діагональна райдуга ------------------
+void effectRainbowDiagonal() {
+    static uint8_t hue = 0;
+    for (int y = 0; y < HEIGHT; y++) {
+        for (int x = 0; x < WIDTH; x++) {
+            leds[XY(x, y)] = CHSV(hue + (x + y) * 5, 255, 255);
+        }
+    }
+    hue++;
+    FastLED.show();
+}
+
+// ------------------ OFF ------------------
+void effectOff() {
     FastLED.clear();
     FastLED.show();
 }
 
+// ------------------ Авторежим ------------------
+void runAutoMode() {
+    if (!autoMode) return;
+    if (millis() - lastAutoChange >= AUTO_INTERVAL) {
+        lastAutoChange = millis();
+        // випадковий ефект, крім OFF
+        int r = random(0, EFFECTS_COUNT - 1);  // 0..EFFECT_RAINBOW_DIAGONAL
+        currentEffect = (EffectMode)r;
+        Serial.printf("Auto: effect -> %d\n", r);
+    }
+}
+
+// ------------------ Запуск ------------------
 void runCurrentEffect() {
     static EffectMode prev = EFFECTS_COUNT;
 
@@ -42,6 +205,7 @@ void runCurrentEffect() {
         digitalWrite(MOSFET_PIN, HIGH);
     }
 
+    // При зміні ефекту — очищаємо
     if (currentEffect != prev) {
         FastLED.clear();
         FastLED.show();
@@ -49,8 +213,15 @@ void runCurrentEffect() {
     }
 
     switch (currentEffect) {
-        case EFFECT_RAINBOW: effectRainbow(); break;
-        case EFFECT_OFF:     effectOff();     break;
+        case EFFECT_RAINBOW:          effectRainbow();          break;
+        case EFFECT_FIRE:             effectFire();             break;
+        case EFFECT_PULSE:            effectPulse();            break;
+        case EFFECT_LARSON:           effectLarson();           break;
+        case EFFECT_SNOW:             effectSnow();             break;
+        case EFFECT_RAIN:             effectRain();             break;
+        case EFFECT_FIREFLIES:        effectFireflies();        break;
+        case EFFECT_RAINBOW_DIAGONAL: effectRainbowDiagonal();  break;
+        case EFFECT_OFF:              effectOff();              break;
         default: break;
     }
 }
