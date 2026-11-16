@@ -11,6 +11,9 @@
 #include "effects.h"
 #include "button.h"
 
+#include <TimeLib.h>
+#include <Timezone.h>
+
 // ============================================================
 //  ПІНИ
 // ============================================================
@@ -80,6 +83,9 @@ void displayShowTime(int h, int m, bool dotOn) {
 // ============================================================
 //  ЧАС
 // ============================================================
+
+/*
+// Без переходу на літній/зимовий час
 #define TIMEZONE_OFFSET 2
 
 void getLocalTime(int &h, int &m) {
@@ -95,17 +101,68 @@ void getLocalTime(int &h, int &m) {
     h = (utc.hour() + TIMEZONE_OFFSET + 24) % 24;
     m = utc.minute();
 }
+*/
+
+// Правила переходу на літній/зимовий час для України
+TimeChangeRule ukrSummer = {"EEST", Last, Sun, Mar, 3, 180}; // UTC+3
+TimeChangeRule ukrWinter = {"EET",  Last, Sun, Oct, 4, 120}; // UTC+2
+Timezone ukrTZ(ukrSummer, ukrWinter);
+
+void getLocalTime(int &h, int &m) {
+    time_t utc;
+    if (WiFi.status() == WL_CONNECTED && timeClient.isTimeSet()) {
+        utc = timeClient.getEpochTime(); // безпосередньо отримуємо UTC мітку часу
+    } else {
+        DateTime rt = rtc.now();
+        utc = rt.unixtime(); // RTC також зберігає UTC
+    }
+
+    // Автоматичне перетворення на місцевий час (включаючи літній/зимовий час)
+    time_t local = ukrTZ.toLocal(utc);
+    h = hour(local);
+    m = minute(local);
+}
 
 // ============================================================
 //  WEB
 // ============================================================
 void handleRoot() {
-    String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Lamp</title></head><body>";
-    html += "<h1>Лампа: етап 4</h1>";
-    html += "<p>IP: " + WiFi.localIP().toString() + "</p>";
-    html += "<p>Ефект: " + String((int)currentEffect) + "</p>";
-    html += "<p>Auto: " + String(autoMode ? "ON" : "OFF") + "</p>";
-    html += "</body></html>";
+    int h = 0, m = 0;
+    getLocalTime(h, m);
+
+    char timeBuf[6];
+    snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", h, m);
+
+    String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'>";
+    html += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
+    html += "<title>Lamp</title>";
+    html += "<style>";
+    html += "body{font-family:Arial;background:#1a1a2e;color:#eee;margin:0;padding:20px}";
+    html += ".c{max-width:500px;margin:0 auto;background:#16213e;padding:20px;border-radius:12px}";
+    html += "h1{color:#e94560;font-size:22px;text-align:center;margin-top:0}";
+    html += ".row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2d4059}";
+    html += ".row:last-child{border-bottom:none}";
+    html += ".val{color:#f1c40f;font-weight:bold}";
+    html += ".time{font-size:32px;text-align:center;color:#00d9ff;margin:15px 0;font-family:monospace}";
+    html += ".footer{text-align:center;font-size:12px;color:#7f8c8d;margin-top:15px}";
+    html += "</style></head><body><div class='c'>";
+
+    html += "<h1>💡 My Lamp</h1>";
+
+    // Великий годинник
+    html += "<div class='time'>" + String(timeBuf) + "</div>";
+
+    // Інформація
+    html += "<div class='row'><span>IP</span><span class='val'>" + WiFi.localIP().toString() + "</span></div>";
+    html += "<div class='row'><span>Ефект</span><span class='val'>" + String((int)currentEffect) + "</span></div>";
+    html += "<div class='row'><span>Авторежим</span><span class='val'>" + String(autoMode ? "ON" : "OFF") + "</span></div>";
+    html += "<div class='row'><span>Wi-Fi</span><span class='val'>" + WiFi.SSID() + "</span></div>";
+    html += "<div class='row'><span>Heap</span><span class='val'>" + String(ESP.getFreeHeap()) + " B</span></div>";
+    html += "<div class='row'><span>Uptime</span><span class='val'>" + String(millis() / 1000) + " с</span></div>";
+
+    html += "<div class='footer'>Оновіть сторінку, щоб побачити актуальний час</div>";
+    html += "</div></body></html>";
+
     server.send(200, "text/html; charset=utf-8", html);
 }
 
@@ -116,7 +173,7 @@ void setup() {
     Serial.begin(115200);
     delay(200);
     Serial.println();
-    Serial.println("=== Етап 3: + матриця + кнопка ===");
+    Serial.println("=== Етап 5: + матриця + кнопка + DST (літній/зимовий час) + веб-сторінка з часом ===");
     Serial.printf("Reset reason: %d\n", ESP.getResetInfoPtr()->reason);
 
     display.setBrightness(5);
