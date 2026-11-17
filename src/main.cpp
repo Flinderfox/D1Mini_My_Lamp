@@ -7,12 +7,12 @@
 #include <NTPClient.h>
 #include <WiFiUdp.h>
 #include <TM1637Display.h>
+#include <TimeLib.h>
+#include <Timezone.h>
 
 #include "effects.h"
 #include "button.h"
-
-#include <TimeLib.h>
-#include <Timezone.h>
+#include "ir_remote.h"
 
 // ============================================================
 //  ПІНИ
@@ -30,6 +30,13 @@ TM1637Display     display(TM_CLK_PIN, TM_DIO_PIN);
 RTC_DS1307        rtc;
 WiFiUDP           ntpUDP;
 NTPClient         timeClient(ntpUDP, "pool.ntp.org", 0);
+
+// ============================================================
+//  ЧАСОВИЙ ПОЯС УКРАЇНИ (літній/зимовий час)
+// ============================================================
+TimeChangeRule ukrSummer = {"EEST", Last, Sun, Mar, 3, 180};  // UTC+3
+TimeChangeRule ukrWinter = {"EET",  Last, Sun, Oct, 4, 120};  // UTC+2
+Timezone ukrTZ(ukrSummer, ukrWinter);
 
 // ============================================================
 //  КОДОВІ ТАБЛИЦІ СЕГМЕНТІВ
@@ -81,43 +88,15 @@ void displayShowTime(int h, int m, bool dotOn) {
 }
 
 // ============================================================
-//  ЧАС
+//  ЧАС: UTC -> локальний (з DST)
 // ============================================================
-
-/*
-// Без переходу на літній/зимовий час
-#define TIMEZONE_OFFSET 2
-
-void getLocalTime(int &h, int &m) {
-    DateTime utc;
-    if (WiFi.status() == WL_CONNECTED && timeClient.isTimeSet()) {
-        utc = DateTime(1970, 1, 1,
-                       timeClient.getHours(),
-                       timeClient.getMinutes(),
-                       timeClient.getSeconds());
-    } else {
-        utc = rtc.now();
-    }
-    h = (utc.hour() + TIMEZONE_OFFSET + 24) % 24;
-    m = utc.minute();
-}
-*/
-
-// Правила переходу на літній/зимовий час для України
-TimeChangeRule ukrSummer = {"EEST", Last, Sun, Mar, 3, 180}; // UTC+3
-TimeChangeRule ukrWinter = {"EET",  Last, Sun, Oct, 4, 120}; // UTC+2
-Timezone ukrTZ(ukrSummer, ukrWinter);
-
 void getLocalTime(int &h, int &m) {
     time_t utc;
     if (WiFi.status() == WL_CONNECTED && timeClient.isTimeSet()) {
-        utc = timeClient.getEpochTime(); // безпосередньо отримуємо UTC мітку часу
+        utc = timeClient.getEpochTime();
     } else {
-        DateTime rt = rtc.now();
-        utc = rt.unixtime(); // RTC також зберігає UTC
+        utc = rtc.now().unixtime();
     }
-
-    // Автоматичне перетворення на місцевий час (включаючи літній/зимовий час)
     time_t local = ukrTZ.toLocal(utc);
     h = hour(local);
     m = minute(local);
@@ -146,23 +125,16 @@ void handleRoot() {
     html += ".time{font-size:32px;text-align:center;color:#00d9ff;margin:15px 0;font-family:monospace}";
     html += ".footer{text-align:center;font-size:12px;color:#7f8c8d;margin-top:15px}";
     html += "</style></head><body><div class='c'>";
-
     html += "<h1>💡 My Lamp</h1>";
-
-    // Великий годинник
     html += "<div class='time'>" + String(timeBuf) + "</div>";
-
-    // Інформація
     html += "<div class='row'><span>IP</span><span class='val'>" + WiFi.localIP().toString() + "</span></div>";
     html += "<div class='row'><span>Ефект</span><span class='val'>" + String((int)currentEffect) + "</span></div>";
     html += "<div class='row'><span>Авторежим</span><span class='val'>" + String(autoMode ? "ON" : "OFF") + "</span></div>";
     html += "<div class='row'><span>Wi-Fi</span><span class='val'>" + WiFi.SSID() + "</span></div>";
     html += "<div class='row'><span>Heap</span><span class='val'>" + String(ESP.getFreeHeap()) + " B</span></div>";
     html += "<div class='row'><span>Uptime</span><span class='val'>" + String(millis() / 1000) + " с</span></div>";
-
     html += "<div class='footer'>Оновіть сторінку, щоб побачити актуальний час</div>";
     html += "</div></body></html>";
-
     server.send(200, "text/html; charset=utf-8", html);
 }
 
@@ -173,7 +145,7 @@ void setup() {
     Serial.begin(115200);
     delay(200);
     Serial.println();
-    Serial.println("=== Етап 5: + матриця + кнопка + DST (літній/зимовий час) + веб-сторінка з часом ===");
+    Serial.println("=== My Lamp: етап 6 (IR) ===");
     Serial.printf("Reset reason: %d\n", ESP.getResetInfoPtr()->reason);
 
     display.setBrightness(5);
@@ -188,11 +160,13 @@ void setup() {
     FastLED.show();
 
     buttonInit();
+    irInit();
 
     Wire.begin(SDA_PIN, SCL_PIN);
-    if (!rtc.begin()) Serial.println("❌ RTC");
-    else {
-        Serial.println("✅ RTC");
+    if (!rtc.begin()) {
+        Serial.println("❌ RTC не знайдено");
+    } else {
+        Serial.println("✅ RTC знайдено");
         if (!rtc.isrunning()) rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
     }
 
@@ -233,6 +207,7 @@ void setup() {
 void loop() {
     server.handleClient();
     handleButton();
+    handleIR();
 
     if (autoMode) runAutoMode();
     runCurrentEffect();
@@ -253,8 +228,8 @@ void loop() {
     static unsigned long lastLog = 0;
     if (millis() - lastLog > 5000) {
         lastLog = millis();
-        Serial.printf("[loop] heap=%d effect=%d time=%02d:%02d\n",
-                      ESP.getFreeHeap(), currentEffect, h, m);
+        Serial.printf("[loop] heap=%d effect=%d auto=%d time=%02d:%02d\n",
+                      ESP.getFreeHeap(), currentEffect, autoMode, h, m);
     }
 
     delay(20);

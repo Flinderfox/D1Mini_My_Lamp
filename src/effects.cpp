@@ -19,7 +19,41 @@ void effectsInit() {
     FastLED.show();
 }
 
-// ------------------ 1. Райдуга ------------------
+// ------------------------------------------------------------
+//  Гортання ефектів БЕЗ EFFECT_OFF
+// ------------------------------------------------------------
+EffectMode nextCyclableEffect(EffectMode current, int direction) {
+    static const EffectMode cyclable[] = {
+        EFFECT_RAINBOW,
+        EFFECT_FIRE,
+        EFFECT_PULSE,
+        EFFECT_LARSON,
+        EFFECT_SNOW,
+        EFFECT_RAIN,
+        EFFECT_FIREFLIES,
+        EFFECT_RAINBOW_DIAGONAL
+    };
+    const int N = sizeof(cyclable) / sizeof(cyclable[0]);
+
+    // Якщо зараз OFF — стартуємо з першого (вперед) або останнього (назад)
+    if (current == EFFECT_OFF) {
+        return (direction > 0) ? cyclable[0] : cyclable[N - 1];
+    }
+
+    // Знаходимо поточний індекс
+    int idx = -1;
+    for (int i = 0; i < N; i++) {
+        if (cyclable[i] == current) { idx = i; break; }
+    }
+    if (idx < 0) return cyclable[0];   // захист
+
+    int nextIdx = (idx + direction + N) % N;
+    return cyclable[nextIdx];
+}
+
+// ------------------------------------------------------------
+//  Ефекти
+// ------------------------------------------------------------
 void effectRainbow() {
     static uint8_t hue = 0;
     for (int y = 0; y < HEIGHT; y++) {
@@ -31,7 +65,6 @@ void effectRainbow() {
     FastLED.show();
 }
 
-// ------------------ 2. Вогонь ------------------
 static uint8_t heat[NUM_LEDS];
 
 void effectFire() {
@@ -49,7 +82,6 @@ void effectFire() {
     FastLED.show();
 }
 
-// ------------------ 3. Пульсація ------------------
 void effectPulse() {
     static uint8_t brightness = 0;
     static int8_t delta = 5;
@@ -64,7 +96,6 @@ void effectPulse() {
     FastLED.show();
 }
 
-// ------------------ 4. Larson ------------------
 void effectLarson() {
     static int pos = 0;
     static int dir = 1;
@@ -82,7 +113,6 @@ void effectLarson() {
     }
 }
 
-// ------------------ 5. Сніг ------------------
 struct Snowflake {
     int x, y, speed, counter;
     CRGB color;
@@ -90,6 +120,7 @@ struct Snowflake {
 #define MAX_SNOWFLAKES 5
 static Snowflake flakes[MAX_SNOWFLAKES];
 static CRGB snowBottom[WIDTH];
+static bool snowInited = false;
 
 static void initSnow() {
     for (int i = 0; i < MAX_SNOWFLAKES; i++) {
@@ -103,8 +134,7 @@ static void initSnow() {
 }
 
 void effectSnow() {
-    static bool inited = false;
-    if (!inited) { initSnow(); inited = true; }
+    if (!snowInited) { initSnow(); snowInited = true; }
 
     static uint32_t lastUpdate = 0;
     const uint16_t interval = 80;
@@ -135,7 +165,6 @@ void effectSnow() {
     FastLED.show();
 }
 
-// ------------------ 6. Дощ ------------------
 void effectRain() {
     fadeToBlackBy(leds, NUM_LEDS, 40);
     if (random8() < 60) {
@@ -150,7 +179,6 @@ void effectRain() {
     FastLED.show();
 }
 
-// ------------------ 7. Світлячки ------------------
 void effectFireflies() {
     fadeToBlackBy(leds, NUM_LEDS, 20);
     static int active = 0;
@@ -165,7 +193,6 @@ void effectFireflies() {
     FastLED.show();
 }
 
-// ------------------ 8. Діагональна райдуга ------------------
 void effectRainbowDiagonal() {
     static uint8_t hue = 0;
     for (int y = 0; y < HEIGHT; y++) {
@@ -177,25 +204,26 @@ void effectRainbowDiagonal() {
     FastLED.show();
 }
 
-// ------------------ OFF ------------------
 void effectOff() {
     FastLED.clear();
     FastLED.show();
 }
 
-// ------------------ Авторежим ------------------
+// ------------------------------------------------------------
+//  Авторежим: по колу, без OFF
+// ------------------------------------------------------------
 void runAutoMode() {
     if (!autoMode) return;
     if (millis() - lastAutoChange >= AUTO_INTERVAL) {
         lastAutoChange = millis();
-        // випадковий ефект, крім OFF
-        int r = random(0, EFFECTS_COUNT - 1);  // 0..EFFECT_RAINBOW_DIAGONAL
-        currentEffect = (EffectMode)r;
-        Serial.printf("Auto: effect -> %d\n", r);
+        currentEffect = nextCyclableEffect(currentEffect, +1);
+        Serial.printf("Auto: effect -> %d\n", currentEffect);
     }
 }
 
-// ------------------ Запуск ------------------
+// ------------------------------------------------------------
+//  Запуск поточного ефекту
+// ------------------------------------------------------------
 void runCurrentEffect() {
     static EffectMode prev = EFFECTS_COUNT;
 
@@ -205,7 +233,7 @@ void runCurrentEffect() {
         digitalWrite(MOSFET_PIN, HIGH);
     }
 
-    // При зміні ефекту — очищаємо
+    // При зміні ефекту — очищаємо матрицю (щоб не було "залишків")
     if (currentEffect != prev) {
         FastLED.clear();
         FastLED.show();

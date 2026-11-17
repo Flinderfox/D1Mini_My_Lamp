@@ -12,11 +12,12 @@ const unsigned long DEBOUNCE_MS = 50;
 const unsigned long LONG_PRESS_MS = 1000;
 
 void buttonInit() {
+    // TTP223 має push-pull вихід
     pinMode(BUTTON_PIN, INPUT);
 }
 
 void handleButton() {
-    bool raw = (digitalRead(BUTTON_PIN) == HIGH);
+    bool raw = (digitalRead(BUTTON_PIN) == HIGH);   // дотик = HIGH
 
     if (raw != lastRaw) {
         lastDebounce = millis();
@@ -32,15 +33,12 @@ void handleButton() {
             unsigned long pressLen = millis() - buttonDownTime;
 
             if (pressLen >= LONG_PRESS_MS) {
-                // довге — toggle авторежим
                 autoMode = !autoMode;
                 Serial.printf("Button: autoMode = %d\n", autoMode);
             } else {
-                // коротке — наступний ефект, виходимо з авто
                 autoMode = false;
-                int next = ((int)currentEffect + 1) % EFFECTS_COUNT;
-                currentEffect = (EffectMode)next;
-                Serial.printf("Button: effect -> %d\n", next);
+                currentEffect = nextCyclableEffect(currentEffect, +1);
+                Serial.printf("Button: effect -> %d\n", currentEffect);
             }
         }
     }

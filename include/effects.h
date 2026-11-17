@@ -19,7 +19,7 @@ enum EffectMode {
     EFFECT_RAIN,
     EFFECT_FIREFLIES,
     EFFECT_RAINBOW_DIAGONAL,
-    EFFECT_OFF,
+    EFFECT_OFF,          // "вимкнено" — НЕ бере участі в гортанні
     EFFECTS_COUNT
 };
 
@@ -31,7 +31,11 @@ void effectsInit();
 void runCurrentEffect();
 void runAutoMode();
 
-// окремі ефекти
+// Повертає наступний/попередній ефект, ПРОПУСКАЮЧИ EFFECT_OFF
+// direction: +1 — вперед, -1 — назад
+EffectMode nextCyclableEffect(EffectMode current, int direction);
+
+// Окремі ефекти
 void effectRainbow();
 void effectFire();
 void effectPulse();
