@@ -86,12 +86,10 @@ void effectPulse() {
     static uint8_t brightness = 0;
     static int8_t delta = 5;
     static uint8_t hue = random8();
-    brightness += delta;
-    if (brightness == 0) {
-        do { hue = random8(); } while (hue < 10 || hue > 245);
-        delta = 5;
-    }
-    if (brightness == 255) delta = -delta;
+    int16_t b = (int16_t)brightness + delta;
+    if (b <= 0)   { b = 0;   delta = 5;   do { hue = random8(); } while (hue < 10 || hue > 245); }
+    if (b >= 255) { b = 255; delta = -5; }
+    brightness = (uint8_t)b;
     fill_solid(leds, NUM_LEDS, CHSV(hue, 255, brightness));
     FastLED.show();
 }
@@ -102,13 +100,26 @@ void effectLarson() {
     static CRGB color = CHSV(random8(), 255, 255);
     const int fadeAmount = 50;
 
+    // ЗАХИСТ: якщо pos раптом вийшов за межі — скидаємо
+    if (pos < 0 || pos >= NUM_LEDS) {
+        pos = 0;
+        dir = 1;
+        color = CHSV(random8(), 255, 255);
+        Serial.printf("⚠ Larson: pos out of bounds, reset\n");
+    }
+
     fadeToBlackBy(leds, NUM_LEDS, fadeAmount);
     leds[pos] = color;
     FastLED.show();
 
     pos += dir;
-    if (pos == NUM_LEDS - 1 || pos == 0) {
-        dir = -dir;
+    if (pos >= NUM_LEDS - 1) {
+        pos = NUM_LEDS - 1;
+        dir = -1;
+        color = CHSV(random8(), 255, 255);
+    } else if (pos <= 0) {
+        pos = 0;
+        dir = 1;
         color = CHSV(random8(), 255, 255);
     }
 }
@@ -225,6 +236,13 @@ void runAutoMode() {
 //  Запуск поточного ефекту
 // ------------------------------------------------------------
 void runCurrentEffect() {
+
+    // ЗАХИСТ: якщо currentEffect зіпсований — скидаємо
+    if ((int)currentEffect < 0 || (int)currentEffect >= EFFECTS_COUNT) {
+        Serial.printf("⚠ currentEffect=%d out of bounds, reset to RAINBOW\n", (int)currentEffect);
+        currentEffect = EFFECT_RAINBOW;
+    }
+
     static EffectMode prev = EFFECTS_COUNT;
 
     if (currentEffect == EFFECT_OFF) {
