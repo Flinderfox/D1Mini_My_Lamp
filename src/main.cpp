@@ -228,8 +228,19 @@ void loop() {
     static unsigned long lastLog = 0;
     if (millis() - lastLog > 5000) {
         lastLog = millis();
-        Serial.printf("[loop] heap=%d effect=%d auto=%d time=%02d:%02d\n",
-                      ESP.getFreeHeap(), currentEffect, autoMode, h, m);
+        Serial.printf("[loop] heap=%d effect=%d auto=%d time=%02d:%02d\n", ESP.getFreeHeap(), currentEffect, autoMode, h, m);
+    }
+
+    static unsigned long lastHealth = 0;
+    if (millis() - lastHealth > 30000) {
+        lastHealth = millis();
+        // Перевірка: чи leds[] не псує сусідню пам'ять
+        if ((int)currentEffect < 0 || (int)currentEffect >= EFFECTS_COUNT) {
+            Serial.println("⚠⚠⚠ currentEffect CORRUPTED!");
+            currentEffect = EFFECT_RAINBOW;
+        }
+        Serial.printf("[health] heap=%d effect=%d auto=%d\n",
+                    ESP.getFreeHeap(), currentEffect, autoMode);
     }
 
     delay(20);
