@@ -42,22 +42,29 @@ EffectMode nextCyclableEffect(EffectMode current, int direction) {
         EFFECT_FIREFLIES,
         EFFECT_RAINBOW_DIAGONAL
     };
-    const int N = sizeof(cyclable) / sizeof(cyclable[0]);
+    const int N = 8;
 
-    // Якщо зараз OFF — стартуємо з першого (вперед) або останнього (назад)
+    // Якщо зараз OFF або поточний ефект вимкнено — стартуємо з першого/останнього увімкненого
+    int startIdx = -1;
     if (current == EFFECT_OFF) {
-        return (direction > 0) ? cyclable[0] : cyclable[N - 1];
+        startIdx = (direction > 0) ? -1 : N;
+    } else {
+        for (int i = 0; i < N; i++) {
+            if (cyclable[i] == current) { startIdx = i; break; }
+        }
     }
 
-    // Знаходимо поточний індекс
-    int idx = -1;
-    for (int i = 0; i < N; i++) {
-        if (cyclable[i] == current) { idx = i; break; }
+    // Шукаємо наступний/попередній увімкнений
+    int idx = (startIdx < 0) ? -1 : startIdx;
+    for (int step = 0; step < N; step++) {
+        idx = (idx + direction + N) % N;
+        if (lampConfig.effectEnabled[idx]) {
+            return cyclable[idx];
+        }
     }
-    if (idx < 0) return cyclable[0];   // захист
 
-    int nextIdx = (idx + direction + N) % N;
-    return cyclable[nextIdx];
+    // Якщо жодного увімкненого — повертаємо поточний (не повинно статися, є захист)
+    return current;
 }
 
 // ------------------------------------------------------------

@@ -11,7 +11,6 @@ ESP8266WebServer server(80);
 // ------------------------------------------------------------
 void handleRoot() {
     int h = 0, m = 0;
-    // getLocalTime визначена в main.cpp — треба extern
     extern void getLocalTime(int&, int&);
     getLocalTime(h, m);
 
@@ -35,6 +34,9 @@ h2{color:#e94560;font-size:17px;margin:20px 0 10px}
 .slider{width:100%;margin:8px 0}
 .label{display:flex;justify-content:space-between;font-size:14px;color:#bdc3c7}
 input[type=range]{width:100%}
+.effects{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.chk{display:flex;align-items:center;gap:6px;background:#0f3460;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:14px}
+.chk input{width:18px;height:18px;cursor:pointer}
 </style></head><body><div class='c'>
 <h1>💡 My Lamp</h1>
 <div class='time'>)HTML";
@@ -58,11 +60,11 @@ input[type=range]{width:100%}
 <button class='btn btn-next' name='a' value='next'>Наступний ефект</button>
 </form>
 
+<form action='/save' method='POST'>
 <h2>Яскравість (%)</h2>
 <div class='label'><span>0%</span><span id='bv'>)HTML";
     html += String(lampConfig.brightness);
-    html += R"HTML(</span><span>100%</span></div>
-<form action='/save' method='POST'>
+    html += R"HTML(%</span><span>100%</span></div>
 <input class='slider' type='range' name='bright' min='0' max='100' value=')HTML";
     html += String(lampConfig.brightness);
     html += R"HTML(' oninput='document.getElementById("bv").textContent=this.value+"%"'>
@@ -75,7 +77,22 @@ input[type=range]{width:100%}
     html += String(lampConfig.autoInterval);
     html += R"HTML(' oninput='document.getElementById("iv").textContent=this.value'>
 
-<br><br>
+<h2>Активні ефекти</h2>
+<div class='effects'>)HTML";
+
+    const char* effectNames[] = {
+        "Райдуга", "Вогонь", "Пульсація", "Larson",
+        "Сніг", "Дощ", "Світлячки", "Діагональ"
+    };
+
+    for (int i = 0; i < 8; i++) {
+        html += "<label class='chk'><input type='checkbox' name='eff" + String(i) + "'";
+        if (lampConfig.effectEnabled[i]) html += " checked";
+        html += "> " + String(effectNames[i]) + "</label>";
+    }
+
+    html += R"HTML(</div>
+<br>
 <input type='submit' class='btn' value='Зберегти'>
 </form>
 
@@ -109,6 +126,9 @@ void handleControl() {
 //  /save — збереження налаштувань
 // ------------------------------------------------------------
 void handleSave() {
+    Serial.println(">>> handleSave()");
+
+    // 1. Яскравість
     if (server.hasArg("bright")) {
         int b = server.arg("bright").toInt();
         if (b >= 0 && b <= 100) {
@@ -116,13 +136,50 @@ void handleSave() {
             setLampBrightness(b);
         }
     }
+
+    // 2. Інтервал
     if (server.hasArg("interval")) {
         int iv = server.arg("interval").toInt();
         if (iv >= 5 && iv <= 300) {
             lampConfig.autoInterval = iv;
         }
     }
+
+    // 3. Активні ефекти
+    int enabledCount = 0;
+    bool newEnabled[8];
+    for (int i = 0; i < 8; i++) {
+        newEnabled[i] = server.hasArg("eff" + String(i));
+        if (newEnabled[i]) enabledCount++;
+    }
+
+    if (enabledCount == 0) {
+        Serial.println("⚠ Спроба вимкнути всі ефекти — ігноруємо");
+    } else {
+        for (int i = 0; i < 8; i++) {
+            lampConfig.effectEnabled[i] = newEnabled[i];
+        }
+
+        // Якщо поточний ефект вимкнено — перемикаємо
+        int cur = (int)currentEffect;
+        if (cur < 8 && !lampConfig.effectEnabled[cur]) {
+            for (int i = 0; i < 8; i++) {
+                if (lampConfig.effectEnabled[i]) {
+                    currentEffect = (EffectMode)i;
+                    Serial.printf("Effect %d disabled, switched to %d\n", cur, i);
+                    break;
+                }
+            }
+        }
+    }
+
+    // 4. Зберегти в EEPROM
     saveConfig();
+
+    Serial.println("After save:");
+    for (int i = 0; i < 8; i++) {
+        Serial.printf("  enabled[%d] = %d\n", i, lampConfig.effectEnabled[i]);
+    }
 
     server.sendHeader("Location", "/");
     server.send(302, "text/plain", "");
