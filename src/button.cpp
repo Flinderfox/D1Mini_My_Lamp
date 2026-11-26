@@ -1,6 +1,7 @@
 #include "button.h"
 #include <Arduino.h>
 #include "effects.h"
+#include "display.h"
 
 #define BUTTON_PIN D0
 
@@ -12,8 +13,7 @@ const unsigned long DEBOUNCE_MS = 50;
 const unsigned long LONG_PRESS_MS = 1000;
 
 void buttonInit() {
-    // TTP223 має push-pull вихід
-    pinMode(BUTTON_PIN, INPUT);
+    pinMode(BUTTON_PIN, INPUT);   // TTP223
 }
 
 void handleButton() {
@@ -34,9 +34,11 @@ void handleButton() {
 
             if (pressLen >= LONG_PRESS_MS) {
                 autoMode = !autoMode;
+                showAutoChange();                    // <-- індикація
                 Serial.printf("Button: autoMode = %d\n", autoMode);
             } else {
                 autoMode = false;
+                showAutoChange();                    // <-- індикація MANUAL
                 currentEffect = nextCyclableEffect(currentEffect, +1);
                 Serial.printf("Button: effect -> %d\n", currentEffect);
             }

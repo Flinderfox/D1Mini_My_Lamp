@@ -3,6 +3,7 @@
 #include <IRrecv.h>
 #include <IRutils.h>
 #include "effects.h"
+#include "display.h"
 
 static IRrecv irrecv(IR_PIN);
 static decode_results irResults;
@@ -20,7 +21,6 @@ void handleIR() {
 
     if (millis() - lastIRTime > IR_DEBOUNCE) {
         lastIRTime = millis();
-
         Serial.printf("IR: 0x%06lX\n", code);
 
         switch (code) {
@@ -28,28 +28,33 @@ void handleIR() {
                 if (currentEffect == EFFECT_OFF) {
                     currentEffect = EFFECT_RAINBOW;
                     autoMode = false;
+                    showAutoChange();                // <-- MANUAL
                     Serial.println("IR: POWER -> ON");
                 } else {
                     currentEffect = EFFECT_OFF;
                     autoMode = false;
+                    showAutoChange();
                     Serial.println("IR: POWER -> OFF");
                 }
                 break;
 
             case IR_NEXT:
                 autoMode = false;
+                showAutoChange();
                 currentEffect = nextCyclableEffect(currentEffect, +1);
                 Serial.printf("IR: NEXT -> %d\n", currentEffect);
                 break;
 
             case IR_PREV:
                 autoMode = false;
+                showAutoChange();
                 currentEffect = nextCyclableEffect(currentEffect, -1);
                 Serial.printf("IR: PREV -> %d\n", currentEffect);
                 break;
 
             case IR_AUTO:
                 autoMode = !autoMode;
+                showAutoChange();                    // <-- AUTO/MANUAL
                 Serial.printf("IR: AUTO -> %s\n", autoMode ? "ON" : "OFF");
                 break;
 

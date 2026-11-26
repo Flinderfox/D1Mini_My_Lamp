@@ -1,13 +1,22 @@
 #include "effects.h"
+#include "config.h"
 
 CRGB leds[NUM_LEDS];
 EffectMode currentEffect = EFFECT_RAINBOW;
 bool autoMode = true;
 unsigned long lastAutoChange = 0;
-const unsigned long AUTO_INTERVAL = 20000;   // 20 с
+//const unsigned long AUTO_INTERVAL = 20000;   // 20 с
 
 int XY(int x, int y) {
     return y * WIDTH + x;
+}
+
+void setLampBrightness(uint8_t percent) {
+    if (percent > 100) percent = 100;
+    uint8_t fastledBright = (uint16_t)percent * 255 / 100;
+    FastLED.setBrightness(fastledBright);
+    FastLED.show();
+    Serial.printf("Brightness: %d%% (FastLED=%d)\n", percent, fastledBright);
 }
 
 void effectsInit() {
@@ -225,10 +234,12 @@ void effectOff() {
 // ------------------------------------------------------------
 void runAutoMode() {
     if (!autoMode) return;
-    if (millis() - lastAutoChange >= AUTO_INTERVAL) {
+    unsigned long intervalMs = (unsigned long)lampConfig.autoInterval * 1000UL;
+    if (millis() - lastAutoChange >= intervalMs) {
         lastAutoChange = millis();
         currentEffect = nextCyclableEffect(currentEffect, +1);
-        Serial.printf("Auto: effect -> %d\n", currentEffect);
+        Serial.printf("Auto: effect -> %d (interval %lus)\n",
+                      currentEffect, (unsigned long)lampConfig.autoInterval);
     }
 }
 

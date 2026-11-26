@@ -27,6 +27,7 @@ extern EffectMode currentEffect;
 extern bool autoMode;
 extern unsigned long lastAutoChange;
 
+void setLampBrightness(uint8_t percent);   // 0-100
 void effectsInit();
 void runCurrentEffect();
 void runAutoMode();
