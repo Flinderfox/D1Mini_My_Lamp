@@ -122,7 +122,7 @@ void setup() {
     Serial.printf("✅ Web: http://%s\n", WiFi.localIP().toString().c_str());
 
     // Автоінтервал з конфігу
-    extern const unsigned long AUTO_INTERVAL;
+    // extern const unsigned long AUTO_INTERVAL;
     // (AUTO_INTERVAL тепер не константа, а lampConfig.autoInterval — див. effects.cpp)
 }
 
@@ -133,6 +133,7 @@ void loop() {
     handleWebServer();
     handleButton();
     handleIR();
+    handleIRLongPress();  
 
     if (autoMode) runAutoMode();
     runCurrentEffect();

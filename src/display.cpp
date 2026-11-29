@@ -2,13 +2,15 @@
 #include "effects.h"
 #include <ESP8266WiFi.h>
 
-// Піни TM1637 (як у старому коді)
+// Піни TM1637
 #define TM_CLK_PIN  D6
 #define TM_DIO_PIN  D5
 
 TM1637Display display(TM_CLK_PIN, TM_DIO_PIN);
 
-// Кодові таблиці сегментів
+// ============================================================
+//  КОДОВІ ТАБЛИЦІ СЕГМЕНТІВ
+// ============================================================
 const uint8_t CH_C    = 0b00111001;
 const uint8_t CH_o    = 0b01011100;
 const uint8_t CH_n    = 0b01010100;
@@ -17,23 +19,35 @@ const uint8_t CH_P    = 0b01110011;
 const uint8_t CH_I    = 0b00000110;
 const uint8_t CH_DASH = 0x40;
 
+// ============================================================
+//  СТАТИЧНІ ЗМІННІ СТАНУ
+// ============================================================
 // Індикація AUTO/MANUAL
 static unsigned long autoIndicatorUntil = 0;
 static bool autoIndicatorOn = false;
+
+// Індикація яскравості
+static unsigned long brightOverrideUntil = 0;
+static uint8_t brightOverrideValue = 0;
 
 // Блимання двокрапки
 static unsigned long lastDotToggle = 0;
 static bool dotOn = false;
 
-// Зовнішні функції (з main.cpp)
+// Зовнішня функція з main.cpp
 extern void getLocalTime(int &h, int &m);
 
-// ------------------------------------------------------------
+// ============================================================
+//  ІНІЦІАЛІЗАЦІЯ
+// ============================================================
 void displayInit() {
     display.setBrightness(5);
     display.clear();
 }
 
+// ============================================================
+//  БАЗОВІ НАПИСИ
+// ============================================================
 void displayShowConn() {
     const uint8_t segs[4] = { CH_C, CH_o, CH_n, CH_n };
     display.setSegments(segs, 4, 0);
@@ -69,14 +83,17 @@ void displayShowTime(int h, int m, bool dotOn) {
     display.setSegments(segs);
 }
 
+// ============================================================
+//  AUTO / MANUAL
+// ============================================================
 void displayShowAuto() {
-    // "AUtO" — A, u, t, O
+    // "AUtO"
     const uint8_t segs[4] = { CH_A, 0x3E, 0x78, 0x3F };
     display.setSegments(segs, 4, 0);
 }
 
 void displayShowManual() {
-    // "MAn" — M, A, n
+    // "MAn"
     const uint8_t segs[4] = { 0x15, CH_A, CH_n, 0x00 };
     display.setSegments(segs, 4, 0);
 }
@@ -87,24 +104,38 @@ void showAutoChange() {
     Serial.printf("Display: %s\n", autoIndicatorOn ? "AUTO" : "MANUAL");
 }
 
-// ------------------------------------------------------------
-//  Основне оновлення дисплея
-// ------------------------------------------------------------
+// ============================================================
+//  ЯСКРАВІСТЬ (число на 1.5 с)
+// ============================================================
+void displayShowOverride(uint8_t percent, unsigned long durationMs) {
+    brightOverrideValue = percent;
+    brightOverrideUntil = millis() + durationMs;
+}
+
+// ============================================================
+//  ОСНОВНЕ ОНОВЛЕННЯ ДИСПЛЕЯ (викликається в loop)
+// ============================================================
 void updateDisplayTimeAndOverride() {
-    // 1. Індикація AUTO/MANUAL має пріоритет
+    // 1. Індикація AUTO/MANUAL має найвищий пріоритет
     if (millis() < autoIndicatorUntil) {
         if (autoIndicatorOn) displayShowAuto();
         else displayShowManual();
         return;
     }
 
-    // 2. Блимання двокрапки
+    // 2. Індикація яскравості (після зміни кнопкою/пультом)
+    if (millis() < brightOverrideUntil) {
+        display.showNumberDec(brightOverrideValue, false);
+        return;
+    }
+
+    // 3. Блимання двокрапки
     if (millis() - lastDotToggle >= 500) {
         lastDotToggle = millis();
         dotOn = !dotOn;
     }
 
-    // 3. Час
+    // 4. Час
     int h = 0, m = 0;
     getLocalTime(h, m);
     displayShowTime(h, m, dotOn);

@@ -11,3 +11,4 @@
 
 void irInit();
 void handleIR();
+void handleIRLongPress();   // <-- ДОДАТИ (викликати в loop після handleIR)
