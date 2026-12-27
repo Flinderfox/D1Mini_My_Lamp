@@ -1,6 +1,7 @@
 #include "webserver.h"
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
+#include <EEPROM.h>
 #include "config.h"
 #include "effects.h"
 
@@ -64,6 +65,7 @@ input[type=range]{width:100%}
 <button class='btn btn-off' onclick="control('off')">Вимкнути</button>
 <button class='btn btn-next' onclick="control('next')">Наступний ефект</button>
 <button class='btn btn-auto' onclick="control('auto')">AUTO/MANUAL</button>
+<button class='btn btn-off' onclick="resetAll()">Скинути налаштування</button>
 
 <h2>Яскравість (%)</h2>
 <div class='label'><span>0%</span><span id='bv'>)HTML";
@@ -137,6 +139,15 @@ function updateState() {
         document.getElementById('st-heap').textContent = d.heap + ' B';
     }).catch(() => {});
 }
+
+// ===== Скидання налаштувань =====
+function resetAll() {
+    if (!confirm('Скинути всі налаштування? Лампа перезавантажиться і попросить мережу.')) return;
+    fetch('/api/reset').then(() => {
+        setTimeout(() => location.reload(), 3000);
+    });
+}
+
 setInterval(updateState, 2000);
 </script>
 
@@ -259,6 +270,22 @@ void handleApiEffectToggle() {
 }
 
 // ============================================================
+//  API: скидання налаштувань (factory reset)
+// ============================================================
+void handleApiReset() {
+    Serial.println("⚠️ Factory reset requested via web");
+
+    // Стираємо магічний байт — при наступному старті loadConfig()
+    // не знайде валідного конфігу і застосує значення за замовчуванням.
+    EEPROM.write(0, 0xFF);
+    EEPROM.commit();
+
+    server.send(200, "text/plain", "OK");
+    delay(500);
+    ESP.restart();
+}
+
+// ============================================================
 //  init
 // ============================================================
 void webInit() {
@@ -271,6 +298,7 @@ void webInit() {
     server.on("/ping", []() { server.send(200, "text/plain", "pong"); });
     server.begin();
     Serial.println("✅ Web server started");
+    server.on("/api/reset", handleApiReset);
 }
 
 void handleWebServer() {
